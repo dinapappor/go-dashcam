@@ -86,7 +86,7 @@ func tagWith(body, element, attribute string) (string, bool) {
 }
 
 func TestLoginPage(t *testing.T) {
-	recorder := send(t, newHandler(testConfig(t.TempDir())), http.MethodGet, "/login", nil, nil)
+	recorder := send(t, newHandler(testConfig(t.TempDir()), ""), http.MethodGet, "/login", nil, nil)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
@@ -137,7 +137,7 @@ func TestLoginPageHasNoNavbar(t *testing.T) {
 		},
 	} {
 		t.Run(setup.name, func(t *testing.T) {
-			recorder := setup.send(newHandler(testConfig(t.TempDir())))
+			recorder := setup.send(newHandler(testConfig(t.TempDir()), ""))
 			if recorder.Code != setup.want {
 				t.Fatalf("status = %d, want %d", recorder.Code, setup.want)
 			}
@@ -165,7 +165,7 @@ func TestLoginPageHasNoNavbar(t *testing.T) {
 }
 
 func TestLoginCorrectPassword(t *testing.T) {
-	recorder := postLogin(t, newHandler(testConfig(t.TempDir())), url.Values{"password": {testPassword}})
+	recorder := postLogin(t, newHandler(testConfig(t.TempDir()), ""), url.Values{"password": {testPassword}})
 
 	if recorder.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusSeeOther)
@@ -195,7 +195,7 @@ func TestLoginCorrectPassword(t *testing.T) {
 }
 
 func TestLoginTokensDiffer(t *testing.T) {
-	handler := newHandler(testConfig(t.TempDir()))
+	handler := newHandler(testConfig(t.TempDir()), "")
 
 	first := login(t, handler)
 	second := login(t, handler)
@@ -226,7 +226,7 @@ func TestLoginWrongPassword(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			recorder := postLogin(t, newHandler(testConfig(t.TempDir())), tt.form)
+			recorder := postLogin(t, newHandler(testConfig(t.TempDir()), ""), tt.form)
 
 			if recorder.Code != http.StatusUnauthorized {
 				t.Errorf("status = %d, want %d", recorder.Code, http.StatusUnauthorized)
@@ -256,7 +256,7 @@ func TestLoginWithoutConfiguredPassword(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := newHandler(config.Config{OutputDirectory: t.TempDir(), WebConfig: tt.web})
+			handler := newHandler(config.Config{OutputDirectory: t.TempDir(), WebConfig: tt.web}, "")
 
 			recorder := postLogin(t, handler, url.Values{"password": {""}})
 
@@ -282,6 +282,8 @@ var protectedRoutes = []struct {
 	{http.MethodGet, "/video/" + finishedRecording},
 	{http.MethodGet, "/video/" + finishedRecording + "?download=1"},
 	{http.MethodDelete, "/video/" + finishedRecording},
+	{http.MethodGet, "/settings"},
+	{http.MethodPost, "/settings"},
 }
 
 func TestProtectedRoutesRedirectToLogin(t *testing.T) {
@@ -338,7 +340,7 @@ func TestProtectedRoutesHTMX(t *testing.T) {
 }
 
 func TestPublicRoutes(t *testing.T) {
-	handler := newHandler(testConfig(t.TempDir()))
+	handler := newHandler(testConfig(t.TempDir()), "")
 	for _, path := range []string{
 		"/login",
 		"/static/htmx.min.js",
@@ -355,8 +357,8 @@ func TestPublicRoutes(t *testing.T) {
 
 func TestSessionsBelongToOneServer(t *testing.T) {
 	dir := t.TempDir()
-	first := newHandler(testConfig(dir))
-	second := newHandler(testConfig(dir))
+	first := newHandler(testConfig(dir), "")
+	second := newHandler(testConfig(dir), "")
 
 	cookie := login(t, first)
 	recorder := send(t, second, http.MethodGet, "/", cookie, nil)
@@ -367,7 +369,7 @@ func TestSessionsBelongToOneServer(t *testing.T) {
 }
 
 func TestLogout(t *testing.T) {
-	handler := newHandler(testConfig(t.TempDir()))
+	handler := newHandler(testConfig(t.TempDir()), "")
 	cookie := login(t, handler)
 	other := login(t, handler)
 
@@ -395,7 +397,7 @@ func TestLogout(t *testing.T) {
 }
 
 func TestLogoutWithoutSession(t *testing.T) {
-	recorder := send(t, newHandler(testConfig(t.TempDir())), http.MethodPost, "/logout", nil, nil)
+	recorder := send(t, newHandler(testConfig(t.TempDir()), ""), http.MethodPost, "/logout", nil, nil)
 
 	if recorder.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusSeeOther)

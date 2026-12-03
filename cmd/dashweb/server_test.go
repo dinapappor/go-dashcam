@@ -28,7 +28,7 @@ func TestHandlerRoutes(t *testing.T) {
 		{name: "delete on front page", method: http.MethodDelete, path: "/", wantStatus: http.StatusMethodNotAllowed},
 	}
 
-	handler := newHandler(testConfig(t.TempDir()))
+	handler := newHandler(testConfig(t.TempDir()), "")
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -63,7 +63,7 @@ func TestServeAnswersAndStopsOnCancel(t *testing.T) {
 
 	result := make(chan error, 1)
 	go func() {
-		result <- serve(ctx, listener, newHandler(testConfig(t.TempDir())))
+		result <- serve(ctx, listener, newHandler(testConfig(t.TempDir()), ""))
 	}()
 
 	client := &http.Client{Timeout: 2 * time.Second}
@@ -103,7 +103,7 @@ func TestServeAlreadyCancelled(t *testing.T) {
 
 	result := make(chan error, 1)
 	go func() {
-		result <- serve(ctx, listener, newHandler(testConfig(t.TempDir())))
+		result <- serve(ctx, listener, newHandler(testConfig(t.TempDir()), ""))
 	}()
 
 	select {
@@ -128,7 +128,7 @@ func TestServeClosedListener(t *testing.T) {
 
 	result := make(chan error, 1)
 	go func() {
-		result <- serve(ctx, listener, newHandler(testConfig(t.TempDir())))
+		result <- serve(ctx, listener, newHandler(testConfig(t.TempDir()), ""))
 	}()
 
 	select {

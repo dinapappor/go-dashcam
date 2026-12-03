@@ -32,7 +32,7 @@ func newDeleteSetup(t *testing.T) deleteSetup {
 	writeRecording(t, dir, "dashcam_20261123-080000.mkv", 16)
 	writeRecording(t, parent, "dashcam_20261123-070000.mp4", 16)
 	return deleteSetup{
-		handler: newHandler(testConfig(dir)),
+		handler: newHandler(testConfig(dir), ""),
 		dir:     dir,
 		parent:  parent,
 	}

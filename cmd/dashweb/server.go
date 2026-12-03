@@ -33,6 +33,15 @@ type stats struct {
 	UsedPercent int
 }
 
+type settingsForm struct {
+	Title     string
+	SpeedUnit string
+	Segmented bool
+	Duration  string
+	Saved     bool
+	Error     string
+}
+
 //go:embed templates
 var templateFiles embed.FS
 
@@ -141,7 +150,7 @@ func recordingStatus(dir, name string) int {
 	return http.StatusNotFound
 }
 
-func newHandler(cfg config.Config) http.Handler {
+func newHandler(cfg config.Config, cfgPath string) http.Handler {
 
 	var sessionMutex sync.Mutex
 	sessions := map[string]bool{}
@@ -157,6 +166,62 @@ func newHandler(cfg config.Config) http.Handler {
 			log.Printf("Unable to execute template: %v", err)
 			return
 		}
+	})
+
+	mux.HandleFunc("GET /settings", func(w http.ResponseWriter, r *http.Request) {
+		current, err := config.ParseConfig(cfgPath)
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			log.Printf("Unable to read config: %v", err)
+			return
+		}
+		form := settingsForm{
+			Title:     current.DashcamTitle,
+			SpeedUnit: current.SpeedUnit,
+			Segmented: current.VideoConfig.Segmented,
+			Duration:  current.VideoConfig.SegmentDuration,
+			Saved:     r.URL.Query().Get("saved") == "1",
+		}
+		err = pages.ExecuteTemplate(w, "settings.html", form)
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			log.Printf("Unable to execute template: %v", err)
+			return
+		}
+	})
+	mux.HandleFunc("POST /settings", func(w http.ResponseWriter, r *http.Request) {
+		current, err := config.ParseConfig(cfgPath)
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			log.Printf("Unable to read config: %v", err)
+			return
+		}
+
+		form := settingsForm{
+			Title:     r.PostFormValue("dashcam_title"),
+			SpeedUnit: r.PostFormValue("speed_unit"),
+			Segmented: r.PostFormValue("segmented") != "",
+			Duration:  r.PostFormValue("segment_duration"),
+		}
+
+		current.DashcamTitle = form.Title
+		current.SpeedUnit = form.SpeedUnit
+		current.VideoConfig.Segmented = form.Segmented
+		current.VideoConfig.SegmentDuration = form.Duration
+
+		err = config.WriteConfig(cfgPath, current)
+		if err != nil {
+			log.Printf("Unable to save settings: %v", err)
+			form.Error = err.Error()
+			w.WriteHeader(http.StatusBadRequest)
+			err = pages.ExecuteTemplate(w, "settings.html", form)
+			if err != nil {
+				log.Printf("Unable to execute template: %v", err)
+			}
+			return
+		}
+
+		http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 	})
 
 	mux.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
@@ -395,7 +460,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	err = serve(ctx, listener, newHandler(cfg))
+	err = serve(ctx, listener, newHandler(cfg, *configFile))
 	if err != nil {
 		log.Printf("Could not start server: %v", err)
 		return

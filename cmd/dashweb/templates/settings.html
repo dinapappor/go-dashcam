@@ -1,0 +1,37 @@
+{{template "header" .}}
+{{template "navbar"}}
+<div class="page-body">
+  <div class="container-xl">
+    <div class="card">
+      <div class="card-body">
+        {{if .Saved}}<div class="alert alert-success">Saved</div>{{end}}
+        {{if .Error}}<p class="text-danger">{{.Error}}</p>{{end}}
+        <form method="post" action="/settings">
+          <div class="mb-3">
+            <label class="form-label" for="dashcam_title">Dashcam title</label>
+            <input class="form-control" type="text" name="dashcam_title" id="dashcam_title" value="{{.Title}}">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="speed_unit">Speed unit</label>
+            <select class="form-select" name="speed_unit" id="speed_unit">
+                <option value="km/h"{{if eq .SpeedUnit "km/h"}} selected{{end}}>km/h</option>
+                <option value="mph"{{if eq .SpeedUnit "mph"}} selected{{end}}>mph</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-check">
+              <input class="form-check-input" type="checkbox" name="segmented"{{if .Segmented}} checked{{end}}>
+              <span class="form-check-label">Segmented</span>
+            </label>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="segment_duration">Segment duration</label>
+            <input class="form-control" type="text" name="segment_duration" id="segment_duration" value="{{.Duration}}">
+          </div>
+          <button class="btn btn-primary" type="submit">Save</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{{template "footer" .}}

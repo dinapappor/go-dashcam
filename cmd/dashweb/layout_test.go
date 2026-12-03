@@ -7,7 +7,7 @@ import (
 )
 
 func TestStaticTabler(t *testing.T) {
-	recorder := send(t, newHandler(testConfig(t.TempDir())), http.MethodGet, "/static/tabler.min.css", nil, nil)
+	recorder := send(t, newHandler(testConfig(t.TempDir()), ""), http.MethodGet, "/static/tabler.min.css", nil, nil)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
@@ -26,6 +26,7 @@ func TestFullPagesHaveSharedHead(t *testing.T) {
 		"/",
 		"/recordings",
 		"/play/" + finishedRecording,
+		"/settings",
 	} {
 		t.Run(path, func(t *testing.T) {
 			recorder := get(t, handler, path)
@@ -92,6 +93,7 @@ func TestFullPagesHaveNavbar(t *testing.T) {
 		"/",
 		"/recordings",
 		"/play/" + finishedRecording,
+		"/settings",
 	} {
 		t.Run(path, func(t *testing.T) {
 			recorder := get(t, handler, path)
@@ -105,6 +107,7 @@ func TestFullPagesHaveNavbar(t *testing.T) {
 			}{
 				{text: "Overview", href: "/"},
 				{text: "Recordings", href: "/recordings"},
+				{text: "Settings", href: "/settings"},
 			} {
 				href, found := linkTo(nav, link.text)
 				if !found {
@@ -114,9 +117,6 @@ func TestFullPagesHaveNavbar(t *testing.T) {
 				if href != link.href {
 					t.Errorf("%s link href = %q, want %q", link.text, href, link.href)
 				}
-			}
-			if strings.Contains(nav, "Settings") {
-				t.Errorf("<nav> links Settings before the page exists:\n%s", nav)
 			}
 		})
 	}

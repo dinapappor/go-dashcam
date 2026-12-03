@@ -30,7 +30,7 @@ func playHandler(t *testing.T) http.Handler {
 	writeRecording(t, dir, "notes.txt", 16)
 	writeRecording(t, dir, "dashcam_20261123-080000.mkv", 16)
 	writeRecording(t, parent, "dashcam_20261123-070000.mp4", 16)
-	return newHandler(testConfig(dir))
+	return newHandler(testConfig(dir), writeSettingsConfig(t, defaultSettingsJSON))
 }
 
 func getWithRange(t *testing.T, handler http.Handler, path, byteRange string) *httptest.ResponseRecorder {

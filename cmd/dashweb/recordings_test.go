@@ -146,7 +146,7 @@ func TestRecordingsPage(t *testing.T) {
 	writeRecording(t, dir, "dashcam_20261123-090000.mp4", 1536)
 	writeRecording(t, dir, "dashcam_20261123-100000.mp4", 2048)
 
-	recorder := get(t, newHandler(testConfig(dir)), "/recordings/list")
+	recorder := get(t, newHandler(testConfig(dir), ""), "/recordings/list")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
@@ -184,7 +184,7 @@ func TestRecordingsPage(t *testing.T) {
 }
 
 func TestRecordingsPageEmpty(t *testing.T) {
-	recorder := get(t, newHandler(testConfig(t.TempDir())), "/recordings/list")
+	recorder := get(t, newHandler(testConfig(t.TempDir()), ""), "/recordings/list")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
@@ -195,7 +195,7 @@ func TestRecordingsPageEmpty(t *testing.T) {
 }
 
 func TestRecordingsPageMissingDirectory(t *testing.T) {
-	recorder := get(t, newHandler(testConfig(filepath.Join(t.TempDir(), "missing"))), "/recordings/list")
+	recorder := get(t, newHandler(testConfig(filepath.Join(t.TempDir(), "missing")), ""), "/recordings/list")
 
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
@@ -211,7 +211,7 @@ func TestFullPagesLoadFragments(t *testing.T) {
 		{path: "/recordings", fragment: "/recordings/list"},
 	}
 
-	handler := newHandler(testConfig(t.TempDir()))
+	handler := newHandler(testConfig(t.TempDir()), "")
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
 			recorder := get(t, handler, tt.path)
@@ -232,7 +232,7 @@ func TestFullPagesLoadFragments(t *testing.T) {
 }
 
 func TestRecordingsFullPageHasTarget(t *testing.T) {
-	recorder := get(t, newHandler(testConfig(t.TempDir())), "/recordings")
+	recorder := get(t, newHandler(testConfig(t.TempDir()), ""), "/recordings")
 
 	body := recorder.Body.String()
 	if _, found := tagWith(body, "<div", `id="recordings"`); !found {
@@ -244,7 +244,7 @@ func TestRecordingsFullPageHasTarget(t *testing.T) {
 }
 
 func TestOverviewHasNoRecordingList(t *testing.T) {
-	recorder := get(t, newHandler(testConfig(t.TempDir())), "/")
+	recorder := get(t, newHandler(testConfig(t.TempDir()), ""), "/")
 
 	if strings.Contains(recorder.Body.String(), `hx-get="/recordings/list"`) {
 		t.Errorf("overview loads the recording list, want only the stats:\n%s", recorder.Body.String())
@@ -252,7 +252,7 @@ func TestOverviewHasNoRecordingList(t *testing.T) {
 }
 
 func TestStaticHTMX(t *testing.T) {
-	recorder := send(t, newHandler(testConfig(t.TempDir())), http.MethodGet, "/static/htmx.min.js", nil, nil)
+	recorder := send(t, newHandler(testConfig(t.TempDir()), ""), http.MethodGet, "/static/htmx.min.js", nil, nil)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -252,4 +253,51 @@ func (c *Config) GetSegmentDuration() (time.Duration, error) {
 	}
 	return duration, nil
 
+}
+
+func WriteConfig(path string, cfg Config) error {
+	JSONConfig, err := json.MarshalIndent(cfg, "", "  ")
+
+	if err != nil {
+		return fmt.Errorf("Could not marshal config into json: %w", err)
+	}
+
+	f, err := os.CreateTemp(filepath.Dir(path), "config-*")
+	if err != nil {
+		return fmt.Errorf("Could not create temporary file: %w", err)
+	}
+	defer f.Close()
+
+	_, err = f.Write(JSONConfig)
+	if err != nil {
+		os.Remove(f.Name())
+		return fmt.Errorf("Unable to write config: %w", err)
+	}
+
+	err = f.Sync()
+
+	if err != nil {
+		os.Remove(f.Name())
+		return fmt.Errorf("Unable to sync file: %w", err)
+	}
+
+	err = f.Close()
+	if err != nil {
+		os.Remove(f.Name())
+		return fmt.Errorf("Unable to close file: %w", err)
+	}
+
+	_, err = ParseConfig(f.Name())
+
+	if err != nil {
+		// Remove file if it wasnt correct
+		os.Remove(f.Name())
+		return fmt.Errorf("Unable to parse config: %w", err)
+	}
+	err = os.Rename(f.Name(), path)
+	if err != nil {
+		os.Remove(f.Name())
+		return fmt.Errorf("Could not save config: %w", err)
+	}
+	return nil
 }

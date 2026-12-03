@@ -132,7 +132,7 @@ func TestStatsFragment(t *testing.T) {
 	writeRecording(t, dir, "dashcam_20261123-090000.mp4", 1536)
 	writeRecording(t, dir, "dashcam_20261123-100000.mp4", 2048)
 
-	recorder := get(t, newHandler(testConfig(dir)), "/stats")
+	recorder := get(t, newHandler(testConfig(dir), ""), "/stats")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
@@ -168,7 +168,7 @@ func TestStatsFragment(t *testing.T) {
 }
 
 func TestStatsFragmentEmpty(t *testing.T) {
-	recorder := get(t, newHandler(testConfig(t.TempDir())), "/stats")
+	recorder := get(t, newHandler(testConfig(t.TempDir()), ""), "/stats")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
@@ -183,7 +183,7 @@ func TestStatsFragmentEmpty(t *testing.T) {
 }
 
 func TestStatsMissingDirectory(t *testing.T) {
-	recorder := get(t, newHandler(testConfig(filepath.Join(t.TempDir(), "missing"))), "/stats")
+	recorder := get(t, newHandler(testConfig(filepath.Join(t.TempDir(), "missing")), ""), "/stats")
 
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)

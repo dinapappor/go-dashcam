@@ -2,11 +2,13 @@
 {{template "navbar"}}
 <div class="page-body">
   <div class="container-xl">
-    <div class="card">
-      <div class="card-body">
-        {{if .Saved}}<div class="alert alert-success">Saved</div>{{end}}
-        {{if .Error}}<p class="text-danger">{{.Error}}</p>{{end}}
-        <form method="post" action="/settings">
+    {{if .Saved}}<div class="alert alert-success">Saved. Dashcam restarts with the new settings.</div>{{end}}
+    {{if .Error}}<p class="text-danger">{{.Error}}</p>{{end}}
+    <form method="post" action="/settings">
+
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title">General</h3></div>
+        <div class="card-body">
           <div class="mb-3">
             <label class="form-label" for="dashcam_title">Dashcam title</label>
             <input class="form-control" type="text" name="dashcam_title" id="dashcam_title" value="{{.Title}}">
@@ -14,9 +16,61 @@
           <div class="mb-3">
             <label class="form-label" for="speed_unit">Speed unit</label>
             <select class="form-select" name="speed_unit" id="speed_unit">
-                <option value="km/h"{{if eq .SpeedUnit "km/h"}} selected{{end}}>km/h</option>
-                <option value="mph"{{if eq .SpeedUnit "mph"}} selected{{end}}>mph</option>
+              <option value="km/h"{{if eq .SpeedUnit "km/h"}} selected{{end}}>km/h</option>
+              <option value="mph"{{if eq .SpeedUnit "mph"}} selected{{end}}>mph</option>
             </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="output_directory">Output directory</label>
+            <input class="form-control" type="text" name="output_directory" id="output_directory" value="{{.OutputDirectory}}">
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title">Video</h3></div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label class="form-label" for="video_source">Camera device</label>
+            <input class="form-control" type="text" name="video_source" id="video_source" value="{{.VideoSource}}" placeholder="/dev/video0">
+          </div>
+          <div class="row">
+            <div class="col-sm-4 mb-3">
+              <label class="form-label" for="width">Width</label>
+              <input class="form-control" type="number" min="1" name="width" id="width" value="{{.Width}}">
+            </div>
+            <div class="col-sm-4 mb-3">
+              <label class="form-label" for="height">Height</label>
+              <input class="form-control" type="number" min="1" name="height" id="height" value="{{.Height}}">
+            </div>
+            <div class="col-sm-4 mb-3">
+              <label class="form-label" for="fps">Frames per second</label>
+              <input class="form-control" type="number" min="1" name="fps" id="fps" value="{{.FPS}}">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="pixel_format">Pixel format</label>
+            <select class="form-select" name="pixel_format" id="pixel_format">
+              <option value="MJPG"{{if eq .PixelFormat "MJPG"}} selected{{end}}>MJPG</option>
+              <option value="YU12"{{if eq .PixelFormat "YU12"}} selected{{end}}>YU12</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="encoder">Encoder</label>
+            <select class="form-select" name="encoder" id="encoder">
+              <option value="software"{{if eq .Encoder "software"}} selected{{end}}>Software (libx264)</option>
+              <option value="v4l2m2m"{{if eq .Encoder "v4l2m2m"}} selected{{end}}>Hardware (v4l2m2m)</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="encoder_device">Encoder device</label>
+              <input class="form-control" type="text" name="encoder_device" id="encoder_device" value="{{.EncoderDevice}}" placeholder="/dev/video11">
+            </div>
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="bitrate">Bitrate (bits per second)</label>
+              <input class="form-control" type="number" min="0" name="bitrate" id="bitrate" value="{{.Bitrate}}">
+            </div>
           </div>
           <div class="mb-3">
             <label class="form-check">
@@ -26,12 +80,80 @@
           </div>
           <div class="mb-3">
             <label class="form-label" for="segment_duration">Segment duration</label>
-            <input class="form-control" type="text" name="segment_duration" id="segment_duration" value="{{.Duration}}">
+            <input class="form-control" type="text" name="segment_duration" id="segment_duration" value="{{.Duration}}" placeholder="1m">
           </div>
-          <button class="btn btn-primary" type="submit">Save</button>
-        </form>
+        </div>
       </div>
-    </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title">Audio</h3></div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" name="audio_enabled"{{if .AudioEnabled}} checked{{end}}>
+              <span class="form-check-label">Record audio</span>
+            </label>
+          </div>
+          <div class="row">
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="audio_device">ALSA device</label>
+              <input class="form-control" type="text" name="audio_device" id="audio_device" value="{{.AudioDevice}}" placeholder="plughw:Device">
+            </div>
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="audio_offset">Offset</label>
+              <input class="form-control" type="text" name="audio_offset" id="audio_offset" value="{{.AudioOffset}}" placeholder="110ms">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title">GPS</h3></div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" name="gps_enabled"{{if .GPSEnabled}} checked{{end}}>
+              <span class="form-check-label">Use GPS</span>
+            </label>
+          </div>
+          <div class="row">
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="gps_type">Type</label>
+              <select class="form-select" name="gps_type" id="gps_type">
+                <option value="serial"{{if eq .GPSType "serial"}} selected{{end}}>Serial (USB)</option>
+                <option value="i2c"{{if eq .GPSType "i2c"}} selected{{end}}>I2C</option>
+              </select>
+            </div>
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="gps_protocol">Protocol</label>
+              <select class="form-select" name="gps_protocol" id="gps_protocol">
+                <option value=""{{if eq .GPSProtocol ""}} selected{{end}}>NMEA only</option>
+                <option value="pmtk"{{if eq .GPSProtocol "pmtk"}} selected{{end}}>PMTK</option>
+                <option value="ubx"{{if eq .GPSProtocol "ubx"}} selected{{end}}>UBX (u-blox)</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="gps_device">Device</label>
+              <input class="form-control" type="text" name="gps_device" id="gps_device" value="{{.GPSDevice}}" placeholder="/dev/ttyACM0">
+            </div>
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="gps_address">I2C address</label>
+              <input class="form-control" type="text" name="gps_address" id="gps_address" value="{{.GPSAddress}}" placeholder="0x10">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-check">
+              <input class="form-check-input" type="checkbox" name="gps_aiding"{{if .GPSAiding}} checked{{end}}>
+              <span class="form-check-label">Time aiding</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" type="submit">Save</button>
+    </form>
   </div>
 </div>
 {{template "footer" .}}

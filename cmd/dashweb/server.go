@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,12 +35,169 @@ type stats struct {
 }
 
 type settingsForm struct {
-	Title     string
-	SpeedUnit string
-	Segmented bool
-	Duration  string
-	Saved     bool
-	Error     string
+	Title           string
+	SpeedUnit       string
+	OutputDirectory string
+
+	VideoSource   string
+	Width         string
+	Height        string
+	FPS           string
+	Bitrate       string
+	PixelFormat   string
+	Encoder       string
+	EncoderDevice string
+	Segmented     bool
+	Duration      string
+
+	AudioEnabled bool
+	AudioDevice  string
+	AudioOffset  string
+
+	GPSEnabled  bool
+	GPSType     string
+	GPSDevice   string
+	GPSAddress  string
+	GPSProtocol string
+	GPSAiding   bool
+
+	Saved bool
+	Error string
+}
+
+func formFromConfig(cfg config.Config) settingsForm {
+	form := settingsForm{
+		Title:           cfg.DashcamTitle,
+		SpeedUnit:       cfg.SpeedUnit,
+		OutputDirectory: cfg.OutputDirectory,
+		VideoSource:     cfg.VideoConfig.VideoSource,
+		Width:           strconv.FormatUint(uint64(cfg.VideoConfig.Width), 10),
+		Height:          strconv.FormatUint(uint64(cfg.VideoConfig.Height), 10),
+		FPS:             strconv.FormatUint(uint64(cfg.VideoConfig.FrameRate), 10),
+		PixelFormat:     cfg.VideoConfig.PixelFormat,
+		Encoder:         cfg.VideoConfig.Encoder,
+		EncoderDevice:   cfg.VideoConfig.EncoderDevice,
+		Segmented:       cfg.VideoConfig.Segmented,
+		Duration:        cfg.VideoConfig.SegmentDuration,
+		GPSAiding:       true,
+	}
+
+	if cfg.VideoConfig.Bitrate != 0 {
+		form.Bitrate = strconv.FormatInt(int64(cfg.VideoConfig.Bitrate), 10)
+	}
+
+	if cfg.AudioConfig != nil {
+		form.AudioEnabled = true
+		form.AudioDevice = cfg.AudioConfig.Device
+		form.AudioOffset = cfg.AudioConfig.Offset
+	}
+
+	if cfg.GPSConfig != nil {
+		form.GPSEnabled = true
+		form.GPSType = cfg.GPSConfig.Type
+		form.GPSDevice = cfg.GPSConfig.Device
+		form.GPSAddress = cfg.GPSConfig.Address
+		form.GPSProtocol = cfg.GPSConfig.Protocol
+		form.GPSAiding = cfg.GPSConfig.Aiding == nil || *cfg.GPSConfig.Aiding
+	}
+
+	return form
+}
+
+func formFromRequest(r *http.Request) settingsForm {
+	return settingsForm{
+		Title:           r.PostFormValue("dashcam_title"),
+		SpeedUnit:       r.PostFormValue("speed_unit"),
+		OutputDirectory: r.PostFormValue("output_directory"),
+		VideoSource:     r.PostFormValue("video_source"),
+		Width:           r.PostFormValue("width"),
+		Height:          r.PostFormValue("height"),
+		FPS:             r.PostFormValue("fps"),
+		Bitrate:         r.PostFormValue("bitrate"),
+		PixelFormat:     r.PostFormValue("pixel_format"),
+		Encoder:         r.PostFormValue("encoder"),
+		EncoderDevice:   r.PostFormValue("encoder_device"),
+		Segmented:       r.PostFormValue("segmented") != "",
+		Duration:        r.PostFormValue("segment_duration"),
+		AudioEnabled:    r.PostFormValue("audio_enabled") != "",
+		AudioDevice:     r.PostFormValue("audio_device"),
+		AudioOffset:     r.PostFormValue("audio_offset"),
+		GPSEnabled:      r.PostFormValue("gps_enabled") != "",
+		GPSType:         r.PostFormValue("gps_type"),
+		GPSDevice:       r.PostFormValue("gps_device"),
+		GPSAddress:      r.PostFormValue("gps_address"),
+		GPSProtocol:     r.PostFormValue("gps_protocol"),
+		GPSAiding:       r.PostFormValue("gps_aiding") != "",
+	}
+}
+
+func parseSize(name, value string) (uint32, error) {
+	number, err := strconv.ParseUint(value, 10, 32)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a whole number above zero, got %q", name, value)
+	}
+	return uint32(number), nil
+}
+
+func applyForm(cfg *config.Config, form settingsForm) error {
+	width, err := parseSize("Width", form.Width)
+	if err != nil {
+		return err
+	}
+	height, err := parseSize("Height", form.Height)
+	if err != nil {
+		return err
+	}
+	fps, err := parseSize("Frames per second", form.FPS)
+	if err != nil {
+		return err
+	}
+
+	var bitrate int64
+	if form.Bitrate != "" {
+		bitrate, err = strconv.ParseInt(form.Bitrate, 10, 32)
+		if err != nil {
+			return fmt.Errorf("Bitrate must be a whole number up to %d, got %q", int32(^uint32(0)>>1), form.Bitrate)
+		}
+	}
+
+	cfg.DashcamTitle = form.Title
+	cfg.SpeedUnit = form.SpeedUnit
+	cfg.OutputDirectory = form.OutputDirectory
+	cfg.VideoConfig = config.VideoConfig{
+		VideoSource:     form.VideoSource,
+		Width:           width,
+		Height:          height,
+		FrameRate:       fps,
+		Segmented:       form.Segmented,
+		SegmentDuration: form.Duration,
+		PixelFormat:     form.PixelFormat,
+		Encoder:         form.Encoder,
+		EncoderDevice:   form.EncoderDevice,
+		Bitrate:         int32(bitrate),
+	}
+
+	cfg.AudioConfig = nil
+	if form.AudioEnabled {
+		cfg.AudioConfig = &config.AudioConfig{
+			Device: form.AudioDevice,
+			Offset: form.AudioOffset,
+		}
+	}
+
+	cfg.GPSConfig = nil
+	if form.GPSEnabled {
+		aiding := form.GPSAiding
+		cfg.GPSConfig = &config.GPSConfig{
+			Type:     form.GPSType,
+			Device:   form.GPSDevice,
+			Address:  form.GPSAddress,
+			Protocol: form.GPSProtocol,
+			Aiding:   &aiding,
+		}
+	}
+
+	return nil
 }
 
 //go:embed templates
@@ -175,13 +333,8 @@ func newHandler(cfg config.Config, cfgPath string) http.Handler {
 			log.Printf("Unable to read config: %v", err)
 			return
 		}
-		form := settingsForm{
-			Title:     current.DashcamTitle,
-			SpeedUnit: current.SpeedUnit,
-			Segmented: current.VideoConfig.Segmented,
-			Duration:  current.VideoConfig.SegmentDuration,
-			Saved:     r.URL.Query().Get("saved") == "1",
-		}
+		form := formFromConfig(current)
+		form.Saved = r.URL.Query().Get("saved") == "1"
 		err = pages.ExecuteTemplate(w, "settings.html", form)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -197,19 +350,12 @@ func newHandler(cfg config.Config, cfgPath string) http.Handler {
 			return
 		}
 
-		form := settingsForm{
-			Title:     r.PostFormValue("dashcam_title"),
-			SpeedUnit: r.PostFormValue("speed_unit"),
-			Segmented: r.PostFormValue("segmented") != "",
-			Duration:  r.PostFormValue("segment_duration"),
+		form := formFromRequest(r)
+
+		err = applyForm(&current, form)
+		if err == nil {
+			err = config.WriteConfig(cfgPath, current)
 		}
-
-		current.DashcamTitle = form.Title
-		current.SpeedUnit = form.SpeedUnit
-		current.VideoConfig.Segmented = form.Segmented
-		current.VideoConfig.SegmentDuration = form.Duration
-
-		err = config.WriteConfig(cfgPath, current)
 		if err != nil {
 			log.Printf("Unable to save settings: %v", err)
 			form.Error = err.Error()

@@ -29,5 +29,5 @@ func AudioOutputArgs() []string {
 }
 
 func VideoSyncArgs() []string {
-	return []string{"-use_wallclock_as_timestamps", "1", "-probesize", "32", "-analyzeduration", "0", "-fflags", "nobuffer"}
+	return []string{"-use_wallclock_as_timestamps", "1", "-probesize", "32", "-analyzeduration", "0"}
 }

@@ -93,7 +93,6 @@ func TestVideoSyncArgs(t *testing.T) {
 		"-use_wallclock_as_timestamps", "1",
 		"-probesize", "32",
 		"-analyzeduration", "0",
-		"-fflags", "nobuffer",
 	}
 
 	if got := VideoSyncArgs(); !slices.Equal(got, want) {

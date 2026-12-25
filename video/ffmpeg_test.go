@@ -21,6 +21,14 @@ func installFakeFFmpeg(t *testing.T, body string) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
+func startFakeFFmpeg(t *testing.T, encoder *Encoder) {
+	t.Helper()
+	err := encoder.WriteFrame([]byte("frame"))
+	if err != nil {
+		t.Fatalf("First WriteFrame should start ffmpeg, got %v", err)
+	}
+}
+
 func TestNewEncoderMissingFFmpeg(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
@@ -81,6 +89,8 @@ func TestEncoderCloseReportsExitStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Unable to start fake ffmpeg: %v", err)
 	}
+
+	startFakeFFmpeg(t, encoder)
 
 	err = encoder.Close()
 
@@ -238,6 +248,7 @@ func TestEncoderCloseShutdown(t *testing.T) {
 			}
 			encoder.interruptTimeout = 100 * time.Millisecond
 			encoder.killTimeout = 1 * time.Second
+			startFakeFFmpeg(t, encoder)
 
 			start := time.Now()
 			err = encoder.Close()
@@ -272,5 +283,122 @@ func TestEncoderCloseShutdown(t *testing.T) {
 				t.Errorf("Exit code should be %d, got %d", tt.wantExitCode, exitErr.ExitCode())
 			}
 		})
+	}
+}
+
+func TestEncoderStartsOnFirstWrite(t *testing.T) {
+	tests := []struct {
+		name  string
+		write func(*Encoder, []byte) error
+	}{
+		{
+			name: "WriteFrame",
+			write: func(encoder *Encoder, data []byte) error {
+				return encoder.WriteFrame(data)
+			},
+		},
+		{
+			name: "Write",
+			write: func(encoder *Encoder, data []byte) error {
+				_, err := encoder.Write(data)
+				return err
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			startsFile := filepath.Join(dir, "starts")
+			dataFile := filepath.Join(dir, "data")
+			t.Setenv("FAKE_FFMPEG_STARTS", startsFile)
+			t.Setenv("FAKE_FFMPEG_DATA", dataFile)
+			installFakeFFmpeg(t, `echo started >> "$FAKE_FFMPEG_STARTS"`+"\n"+`cat >> "$FAKE_FFMPEG_DATA"`)
+
+			encoder, err := NewEncoder(nil, nil)
+			if err != nil {
+				t.Fatalf("NewEncoder should succeed, got %v", err)
+			}
+
+			time.Sleep(200 * time.Millisecond)
+			if _, err := os.Stat(startsFile); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("ffmpeg was started before the first write")
+			}
+
+			for _, frame := range []string{"one ", "two ", "three"} {
+				if err := tt.write(encoder, []byte(frame)); err != nil {
+					t.Fatalf("Writing %q should succeed, got %v", frame, err)
+				}
+			}
+
+			if err := encoder.Close(); err != nil {
+				t.Errorf("Close should succeed, got %v", err)
+			}
+
+			starts, err := os.ReadFile(startsFile)
+			if err != nil {
+				t.Fatalf("ffmpeg was never started: %v", err)
+			}
+			if string(starts) != "started\n" {
+				t.Errorf("ffmpeg start log = %q, want exactly one start", starts)
+			}
+
+			data, err := os.ReadFile(dataFile)
+			if err != nil {
+				t.Fatalf("Unable to read what ffmpeg received: %v", err)
+			}
+			if string(data) != "one two three" {
+				t.Errorf("ffmpeg received %q, want %q", data, "one two three")
+			}
+		})
+	}
+}
+
+func TestEncoderCloseWithoutWrite(t *testing.T) {
+	startsFile := filepath.Join(t.TempDir(), "starts")
+	t.Setenv("FAKE_FFMPEG_STARTS", startsFile)
+	installFakeFFmpeg(t, `echo started >> "$FAKE_FFMPEG_STARTS"`+"\ncat > /dev/null\nexit 3")
+
+	encoder, err := NewEncoder(nil, nil)
+	if err != nil {
+		t.Fatalf("NewEncoder should succeed, got %v", err)
+	}
+
+	if err := encoder.Close(); err != nil {
+		t.Errorf("Close without writes should return nil, got %v", err)
+	}
+
+	time.Sleep(200 * time.Millisecond)
+	if _, err := os.Stat(startsFile); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("ffmpeg was started although nothing was written")
+	}
+}
+
+func TestEncoderStartFails(t *testing.T) {
+	installFakeFFmpeg(t, "cat > /dev/null")
+
+	encoder, err := NewEncoder(nil, nil)
+	if err != nil {
+		t.Fatalf("NewEncoder should succeed, got %v", err)
+	}
+
+	if err := os.Remove(encoder.cmd.Path); err != nil {
+		t.Fatalf("Unable to remove fake ffmpeg: %v", err)
+	}
+
+	if err := encoder.WriteFrame([]byte("frame")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("First WriteFrame should return the start error (os.ErrNotExist), got %v", err)
+	}
+
+	n, err := encoder.Write([]byte("frame"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Later writes should return the same start error (os.ErrNotExist), got %v", err)
+	}
+	if n != 0 {
+		t.Errorf("Write returned %d bytes after a failed start, want 0", n)
+	}
+
+	if err := encoder.Close(); err != nil {
+		t.Errorf("Close after a failed start should return nil, got %v", err)
 	}
 }

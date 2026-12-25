@@ -81,7 +81,7 @@ func TestAudioInputArgs(t *testing.T) {
 }
 
 func TestAudioOutputArgs(t *testing.T) {
-	want := []string{"-copyts", "-start_at_zero", "-c:a", "aac", "-ac", "2"}
+	want := []string{"-copyts", "-start_at_zero", "-c:a", "aac", "-ac", "2", "-shortest"}
 
 	if got := AudioOutputArgs(); !slices.Equal(got, want) {
 		t.Errorf("AudioOutputArgs() = %v, want %v", got, want)

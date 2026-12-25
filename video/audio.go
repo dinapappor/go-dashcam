@@ -25,7 +25,7 @@ func AudioInputArgs(device string, offsetValue time.Duration) ([]string, error) 
 }
 
 func AudioOutputArgs() []string {
-	return []string{"-copyts", "-start_at_zero", "-c:a", "aac", "-ac", "2"}
+	return []string{"-copyts", "-start_at_zero", "-c:a", "aac", "-ac", "2", "-shortest"}
 }
 
 func VideoSyncArgs() []string {

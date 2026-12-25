@@ -17,6 +17,9 @@ type Encoder struct {
 	writeTimeout     time.Duration
 	interruptTimeout time.Duration
 	killTimeout      time.Duration
+	read             *os.File
+	started          bool
+	startErr         error
 }
 
 func NewEncoder(inputArgs []string, outputArgs []string) (*Encoder, error) {
@@ -56,6 +59,7 @@ func NewEncoder(inputArgs []string, outputArgs []string) (*Encoder, error) {
 
 	// This is what we write to
 	encoder.pipe = write
+	encoder.read = read
 
 	// When we start dashcam on Raspberry PIs we do
 	// it with LD_PRELOAD to get libcamera
@@ -72,14 +76,12 @@ func NewEncoder(inputArgs []string, outputArgs []string) (*Encoder, error) {
 	}
 
 	encoder.cmd.Env = ffmpegEnv
-	err = encoder.cmd.Start()
-	if err != nil {
-		read.Close()
-		encoder.pipe.Close()
-		return nil, fmt.Errorf("Unable to start encoder: %w", err)
-	}
-
-	read.Close()
+	//err = encoder.cmd.Start()
+	//f err != nil {
+	//	read.Close()
+	//	encoder.pipe.Close()
+	//	return nil, fmt.Errorf("Unable to start encoder: %w", err)
+	//}
 
 	return &encoder, nil
 }
@@ -90,6 +92,14 @@ func (e *Encoder) Close() error {
 
 	if err != nil {
 		closeErr = errors.Join(closeErr, err)
+	}
+
+	if !e.started {
+		e.read.Close()
+		return closeErr
+	}
+	if e.startErr != nil {
+		return closeErr
 	}
 
 	var interrupted atomic.Bool
@@ -122,6 +132,16 @@ func (e *Encoder) Close() error {
 }
 
 func (e *Encoder) WriteFrame(data []byte) error {
+
+	if !e.started {
+		e.started = true
+		e.startErr = e.cmd.Start()
+		e.read.Close()
+	}
+	if e.startErr != nil {
+		return fmt.Errorf("Unable to start encoder: %w", e.startErr)
+	}
+
 	// if we fail to return within 10 seconds that
 	// probably means ffmpeg stalled
 	err := e.pipe.SetWriteDeadline(time.Now().Add(e.writeTimeout))

@@ -1,0 +1,12 @@
+[Unit]
+Description=Dashcam web UI
+
+[Service]
+WorkingDirectory=%h/go-dashcam
+ExecStart=%h/go-dashcam/dashweb -config %h/dashcam_config.json
+KillSignal=SIGINT
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

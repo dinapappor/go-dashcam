@@ -1,0 +1,14 @@
+[Unit]
+Description=Dashcam
+
+[Service]
+WorkingDirectory=%h/go-dashcam
+Environment=LD_PRELOAD=/usr/libexec/aarch64-linux-gnu/libcamera/v4l2-compat.so
+ExecStart=%h/go-dashcam/dashcam -config %h/dashcam_config.json
+KillSignal=SIGINT
+KillMode=mixed
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

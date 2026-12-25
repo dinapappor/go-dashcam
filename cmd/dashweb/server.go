@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -63,6 +64,17 @@ type settingsForm struct {
 
 	Saved bool
 	Error string
+}
+
+func restartDashcam() error {
+	cmd := exec.Command("systemctl", "--user", "--no-block", "restart", "dashcam.service")
+
+	out, err := cmd.CombinedOutput()
+
+	if err != nil {
+		return fmt.Errorf("%s: %w", out, err)
+	}
+	return nil
 }
 
 func formFromConfig(cfg config.Config) settingsForm {
@@ -308,7 +320,7 @@ func recordingStatus(dir, name string) int {
 	return http.StatusNotFound
 }
 
-func newHandler(cfg config.Config, cfgPath string) http.Handler {
+func newHandler(cfg config.Config, cfgPath string, restart func() error) http.Handler {
 
 	var sessionMutex sync.Mutex
 	sessions := map[string]bool{}
@@ -366,7 +378,18 @@ func newHandler(cfg config.Config, cfgPath string) http.Handler {
 			}
 			return
 		}
-
+		// Restart dashcam if it saving succeeds
+		err = restart()
+		if err != nil {
+			log.Printf("Saved, but could not restart dashcam: %v", err)
+			form.Error = "Saved, but could not restart dashcam"
+			w.WriteHeader(http.StatusInternalServerError)
+			err = pages.ExecuteTemplate(w, "settings.html", form)
+			if err != nil {
+				log.Printf("Unable to execute template: %v", err)
+			}
+			return
+		}
 		http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 	})
 
@@ -606,7 +629,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	err = serve(ctx, listener, newHandler(cfg, *configFile))
+	err = serve(ctx, listener, newHandler(cfg, *configFile, restartDashcam))
 	if err != nil {
 		log.Printf("Could not start server: %v", err)
 		return

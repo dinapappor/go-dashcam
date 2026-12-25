@@ -28,7 +28,7 @@ func writeSettingsConfig(t *testing.T, contents string) string {
 func settingsHandler(t *testing.T, contents string) (http.Handler, string) {
 	t.Helper()
 	path := writeSettingsConfig(t, contents)
-	return newHandler(testConfig(t.TempDir()), path), path
+	return newHandler(testConfig(t.TempDir()), path, noRestart), path
 }
 
 func postSettings(t *testing.T, handler http.Handler, cookie *http.Cookie, form url.Values) *httptest.ResponseRecorder {
@@ -323,7 +323,7 @@ func TestSettingsInvalid(t *testing.T) {
 
 func TestSettingsMissingConfigFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.json")
-	handler := newHandler(testConfig(t.TempDir()), path)
+	handler := newHandler(testConfig(t.TempDir()), path, noRestart)
 	cookie := login(t, handler)
 
 	if recorder := send(t, handler, http.MethodGet, "/settings", cookie, nil); recorder.Code != http.StatusInternalServerError {

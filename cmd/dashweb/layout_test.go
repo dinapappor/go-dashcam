@@ -7,7 +7,7 @@ import (
 )
 
 func TestStaticTabler(t *testing.T) {
-	recorder := send(t, newHandler(testConfig(t.TempDir()), ""), http.MethodGet, "/static/tabler.min.css", nil, nil)
+	recorder := send(t, newHandler(testConfig(t.TempDir()), "", noRestart), http.MethodGet, "/static/tabler.min.css", nil, nil)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)

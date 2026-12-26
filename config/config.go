@@ -39,6 +39,7 @@ type AudioConfig struct {
 	Device      string        `json:"device"`
 	Offset      string        `json:"offset"`
 	OffsetValue time.Duration `json:"-"`
+	Gain        *int          `json:"gain"`
 }
 
 type GPSConfig struct {
@@ -89,6 +90,11 @@ func ParseConfig(path string) (Config, error) {
 		config.AudioConfig.Device = strings.TrimSpace(config.AudioConfig.Device)
 		if config.AudioConfig.Device == "" {
 			return Config{}, fmt.Errorf("Audio Device must not be empty")
+		}
+		if config.AudioConfig.Gain != nil {
+			if !(*config.AudioConfig.Gain >= 0 && *config.AudioConfig.Gain <= 100) {
+				return Config{}, fmt.Errorf("Gain is over 100 or below 0")
+			}
 		}
 
 		if config.AudioConfig.Offset == "" {

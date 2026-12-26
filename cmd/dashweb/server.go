@@ -54,6 +54,7 @@ type settingsForm struct {
 	AudioEnabled bool
 	AudioDevice  string
 	AudioOffset  string
+	AudioGain    string
 
 	GPSEnabled  bool
 	GPSType     string
@@ -102,6 +103,9 @@ func formFromConfig(cfg config.Config) settingsForm {
 		form.AudioEnabled = true
 		form.AudioDevice = cfg.AudioConfig.Device
 		form.AudioOffset = cfg.AudioConfig.Offset
+		if cfg.AudioConfig.Gain != nil {
+			form.AudioGain = strconv.Itoa(*cfg.AudioConfig.Gain)
+		}
 	}
 
 	if cfg.GPSConfig != nil {
@@ -134,6 +138,7 @@ func formFromRequest(r *http.Request) settingsForm {
 		AudioEnabled:    r.PostFormValue("audio_enabled") != "",
 		AudioDevice:     r.PostFormValue("audio_device"),
 		AudioOffset:     r.PostFormValue("audio_offset"),
+		AudioGain:       r.PostFormValue("audio_gain"),
 		GPSEnabled:      r.PostFormValue("gps_enabled") != "",
 		GPSType:         r.PostFormValue("gps_type"),
 		GPSDevice:       r.PostFormValue("gps_device"),
@@ -194,6 +199,13 @@ func applyForm(cfg *config.Config, form settingsForm) error {
 		cfg.AudioConfig = &config.AudioConfig{
 			Device: form.AudioDevice,
 			Offset: form.AudioOffset,
+		}
+		if form.AudioGain != "" {
+			gain, err := strconv.Atoi(form.AudioGain)
+			if err != nil {
+				return fmt.Errorf("Gain must be a whole number from 0 to 100, got %q", form.AudioGain)
+			}
+			cfg.AudioConfig.Gain = &gain
 		}
 	}
 

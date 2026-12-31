@@ -15,7 +15,7 @@ import (
 	"github.com/dinapappor/go-dashcam/video/v4l2m2m"
 )
 
-func recordHardware(ctx context.Context, device *v4l2.Device, hwEncoder *v4l2m2m.Encoder, encoder *video.Encoder, format v4l2.V4L2Format, titleGray *image.Gray, titleAlpha *image.Alpha, bar *atomic.Pointer[barImage]) error {
+func recordHardware(ctx context.Context, device *v4l2.Device, hwEncoder *v4l2m2m.Encoder, encoder *video.Encoder, format v4l2.V4L2Format, rotation int, titleGray *image.Gray, titleAlpha *image.Alpha, bar *atomic.Pointer[barImage]) error {
 	held := make([]v4l2.Frame, len(device.Buffers()))
 	inFlight := make([]bool, len(device.Buffers()))
 	inFlightCount := 0
@@ -103,6 +103,11 @@ func recordHardware(ctx context.Context, device *v4l2.Device, hwEncoder *v4l2m2m
 		err = v4l2.SyncBuffer(exportFd, v4l2.DmaBufSyncStart|rw)
 		if err != nil {
 			return fmt.Errorf("sync start: %w", err)
+		}
+
+		err = rotateYU12(frame.Data, format, rotation)
+		if err != nil {
+			return fmt.Errorf("could not rotate frame: %w", err)
 		}
 
 		// Dashcam title

@@ -15,7 +15,7 @@ import (
 	"github.com/dinapappor/go-dashcam/video"
 )
 
-func recordSoftware(ctx context.Context, device *v4l2.Device, encoder *video.Encoder, format v4l2.V4L2Format, cameraPixelFormat string, inputPixelFormat video.PixelFormat, titleGray *image.Gray, titleAlpha *image.Alpha, bar *atomic.Pointer[barImage]) error {
+func recordSoftware(ctx context.Context, device *v4l2.Device, encoder *video.Encoder, format v4l2.V4L2Format, cameraPixelFormat string, inputPixelFormat video.PixelFormat, rotation int, titleGray *image.Gray, titleAlpha *image.Alpha, bar *atomic.Pointer[barImage]) error {
 	var rawFrame []byte
 
 	for ctx.Err() == nil {
@@ -42,6 +42,11 @@ func recordSoftware(ctx context.Context, device *v4l2.Device, encoder *video.Enc
 			return err
 		}
 
+		err = rotateImage(ycbcr, rotation)
+		if err != nil {
+			return fmt.Errorf("could not rotate frame: %w", err)
+		}
+
 		// Dashcam title
 		overlay.BlendOverlay(ycbcr.Y, ycbcr.YStride, ycbcr.Rect.Dx(), ycbcr.Rect.Dy(), titleGray, titleAlpha, 0, 0)
 
@@ -65,6 +70,28 @@ func recordSoftware(ctx context.Context, device *v4l2.Device, encoder *video.Enc
 		}
 	}
 	return nil
+}
+
+func rotateImage(frame *image.YCbCr, rotation int) error {
+	switch rotation {
+	case 0:
+		return nil
+	case 180:
+		return video.Rotate180(frame)
+	default:
+		return fmt.Errorf("unsupported rotation: %d", rotation)
+	}
+}
+
+func rotateYU12(data []byte, format v4l2.V4L2Format, rotation int) error {
+	if rotation == 0 {
+		return nil
+	}
+	frame, err := wrapYU12(data, format)
+	if err != nil {
+		return err
+	}
+	return rotateImage(frame, rotation)
 }
 
 func frameImage(frame v4l2.Frame, format v4l2.V4L2Format, cameraPixelFormat string) (*image.YCbCr, error) {

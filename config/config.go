@@ -33,6 +33,7 @@ type VideoConfig struct {
 	Encoder         string `json:"encoder"`        // For now we make this hardcoded in config.
 	EncoderDevice   string `json:"encoder_device"` // as above - should be auto-detected
 	Bitrate         int32  `json:"bitrate"`
+	Rotation        int    `json:"rotation"`
 }
 
 type AudioConfig struct {
@@ -183,6 +184,12 @@ func ParseConfig(path string) (Config, error) {
 		config.VideoConfig.PixelFormat = "MJPG"
 	default:
 		return Config{}, fmt.Errorf("Unrecognised PixelFormat")
+	}
+
+	switch config.VideoConfig.Rotation {
+	case 0, 180:
+	default:
+		return Config{}, fmt.Errorf("Rotation must be 0 or 180, got %d", config.VideoConfig.Rotation)
 	}
 
 	switch config.VideoConfig.Encoder {

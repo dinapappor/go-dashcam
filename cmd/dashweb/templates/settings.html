@@ -56,6 +56,13 @@
             </select>
           </div>
           <div class="mb-3">
+            <label class="form-label" for="rotation">Rotation</label>
+            <select class="form-select" name="rotation" id="rotation">
+              <option value="0"{{if eq .Rotation "0"}} selected{{end}}>0 (normal)</option>
+              <option value="180"{{if eq .Rotation "180"}} selected{{end}}>180 (camera mounted upside down)</option>
+            </select>
+          </div>
+          <div class="mb-3">
             <label class="form-label" for="encoder">Encoder</label>
             <select class="form-select" name="encoder" id="encoder">
               <option value="software"{{if eq .Encoder "software"}} selected{{end}}>Software (libx264)</option>

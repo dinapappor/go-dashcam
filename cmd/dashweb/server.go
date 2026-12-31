@@ -46,6 +46,7 @@ type settingsForm struct {
 	FPS           string
 	Bitrate       string
 	PixelFormat   string
+	Rotation      string
 	Encoder       string
 	EncoderDevice string
 	Segmented     bool
@@ -88,6 +89,7 @@ func formFromConfig(cfg config.Config) settingsForm {
 		Height:          strconv.FormatUint(uint64(cfg.VideoConfig.Height), 10),
 		FPS:             strconv.FormatUint(uint64(cfg.VideoConfig.FrameRate), 10),
 		PixelFormat:     cfg.VideoConfig.PixelFormat,
+		Rotation:        strconv.Itoa(cfg.VideoConfig.Rotation),
 		Encoder:         cfg.VideoConfig.Encoder,
 		EncoderDevice:   cfg.VideoConfig.EncoderDevice,
 		Segmented:       cfg.VideoConfig.Segmented,
@@ -131,6 +133,7 @@ func formFromRequest(r *http.Request) settingsForm {
 		FPS:             r.PostFormValue("fps"),
 		Bitrate:         r.PostFormValue("bitrate"),
 		PixelFormat:     r.PostFormValue("pixel_format"),
+		Rotation:        r.PostFormValue("rotation"),
 		Encoder:         r.PostFormValue("encoder"),
 		EncoderDevice:   r.PostFormValue("encoder_device"),
 		Segmented:       r.PostFormValue("segmented") != "",
@@ -170,6 +173,14 @@ func applyForm(cfg *config.Config, form settingsForm) error {
 		return err
 	}
 
+	var rotation int
+	if form.Rotation != "" {
+		rotation, err = strconv.Atoi(form.Rotation)
+		if err != nil {
+			return fmt.Errorf("Rotation must be 0 or 180, got %q", form.Rotation)
+		}
+	}
+
 	var bitrate int64
 	if form.Bitrate != "" {
 		bitrate, err = strconv.ParseInt(form.Bitrate, 10, 32)
@@ -189,6 +200,7 @@ func applyForm(cfg *config.Config, form settingsForm) error {
 		Segmented:       form.Segmented,
 		SegmentDuration: form.Duration,
 		PixelFormat:     form.PixelFormat,
+		Rotation:        rotation,
 		Encoder:         form.Encoder,
 		EncoderDevice:   form.EncoderDevice,
 		Bitrate:         int32(bitrate),

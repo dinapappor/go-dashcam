@@ -83,17 +83,6 @@ func rotateImage(frame *image.YCbCr, rotation int) error {
 	}
 }
 
-func rotateYU12(data []byte, format v4l2.V4L2Format, rotation int) error {
-	if rotation == 0 {
-		return nil
-	}
-	frame, err := wrapYU12(data, format)
-	if err != nil {
-		return err
-	}
-	return rotateImage(frame, rotation)
-}
-
 func frameImage(frame v4l2.Frame, format v4l2.V4L2Format, cameraPixelFormat string) (*image.YCbCr, error) {
 	if cameraPixelFormat == "YU12" {
 		return wrapYU12(frame.Data, format)

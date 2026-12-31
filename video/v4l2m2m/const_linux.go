@@ -11,6 +11,8 @@ const (
 	vidiocStreamOff = 0x40045613
 	vidiocSCtrl     = 0xC008561C
 	vidiocSParm     = 0xC0CC5616
+	vidiocExpBuf    = 0xC0405610
+	vidiocQueryCtrl = 0xC0445624
 )
 
 const (
@@ -37,4 +39,6 @@ const (
 	cidBitrate         = 0x009909CF
 	cidRepeatSeqHeader = 0x009909E2
 	cidH264IPeriod     = 0x00990A66
+	cidHFlip           = 0x00980914
+	cidVFlip           = 0x00980915
 )

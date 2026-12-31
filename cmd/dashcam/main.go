@@ -286,6 +286,25 @@ func main() {
 		}
 	}()
 
+	var flipper *v4l2m2m.Flipper
+	if hardware && dashcamConfig.VideoConfig.Rotation == 180 {
+		flipper, err = openFlipper(requestedFormat)
+		if err != nil {
+			log.Printf("Unable to rotate, recording without rotation: %v", err)
+		} else {
+			defer func() {
+				if err := flipper.Close(); err != nil {
+					log.Printf("Flipper close: %v", err)
+				}
+			}()
+		}
+	}
+
+	inputSlots := uint32(len(device.Buffers()))
+	if flipper != nil {
+		inputSlots = uint32(flipper.Buffers())
+	}
+
 	var hwEncoder *v4l2m2m.Encoder
 	if hardware {
 		hwEncoder, err = v4l2m2m.Open(v4l2m2m.Config{
@@ -296,7 +315,7 @@ func main() {
 			FrameRate:        dashcamConfig.VideoConfig.FrameRate,
 			Bitrate:          dashcamConfig.VideoConfig.Bitrate,
 			KeyframeInterval: int32(segmentDuration.Seconds() * float64(dashcamConfig.VideoConfig.FrameRate)),
-			InputSlots:       uint32(len(device.Buffers())),
+			InputSlots:       inputSlots,
 			OutputBuffers:    4,
 		})
 		if err != nil {
@@ -320,10 +339,10 @@ func main() {
 		err = recordHardware(
 			ctx,
 			device,
+			flipper,
 			hwEncoder,
 			encoder,
 			requestedFormat,
-			dashcamConfig.VideoConfig.Rotation,
 			dashcamTitleImageGray,
 			dashcamTitleImageAlpha,
 			&bottomBar,

@@ -96,3 +96,24 @@ type outputStreamParm struct {
 	Denominator uint32
 	Reserved    [46]uint32
 }
+
+type queryControl struct {
+	ID       uint32
+	Type     uint32
+	Name     [32]byte
+	Minimum  int32
+	Maximum  int32
+	Step     int32
+	Default  int32
+	Flags    uint32
+	Reserved [2]uint32
+}
+
+type exportBuffer struct {
+	Type     uint32
+	Index    uint32
+	Plane    uint32
+	Flags    uint32
+	Fd       int32
+	Reserved [11]uint32
+}

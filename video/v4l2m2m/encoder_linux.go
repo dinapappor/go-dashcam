@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"syscall"
 	"unsafe"
 )
@@ -24,12 +23,8 @@ type Config struct {
 }
 
 type Encoder struct {
-	fd         int
-	inputSlots uint32
-	sizeImage  uint32
-	outputs    [][]byte
-	inputOn    bool
-	captureOn  bool
+	device
+	sizeImage uint32
 }
 
 func validateConfig(cfg Config) error {
@@ -64,7 +59,7 @@ func Open(cfg Config) (*Encoder, error) {
 		return nil, fmt.Errorf("open encoder %s: %w", cfg.Device, err)
 	}
 
-	e := &Encoder{fd: fd}
+	e := &Encoder{device: device{fd: fd}}
 	if err := e.setup(cfg); err != nil {
 		return nil, errors.Join(err, e.Close())
 	}
@@ -72,16 +67,8 @@ func Open(cfg Config) (*Encoder, error) {
 }
 
 func (e *Encoder) setup(cfg Config) error {
-	var caps capability
-	if err := ioctl(e.fd, vidiocQueryCap, unsafe.Pointer(&caps)); err != nil {
-		return fmt.Errorf("query encoder capability: %w", err)
-	}
-	selected := caps.Capabilities
-	if caps.Capabilities&capDeviceCaps != 0 {
-		selected = caps.DeviceCaps
-	}
-	if selected&capVideoM2MMplane == 0 || selected&capStreaming == 0 {
-		return fmt.Errorf("device is not a multiplanar streaming memory-to-memory device (caps %#x)", selected)
+	if err := e.checkMemoryToMemory(); err != nil {
+		return err
 	}
 
 	if err := e.setControl(cidBitrate, cfg.Bitrate); err != nil {
@@ -129,48 +116,13 @@ func (e *Encoder) setup(cfg Config) error {
 		return fmt.Errorf("set encoder frame rate: %w", err)
 	}
 
-	inputRequest := requestBuffers{Count: cfg.InputSlots, Type: bufTypeOutputMplane, Memory: memoryDmabuf}
-	if err := ioctl(e.fd, vidiocReqBufs, unsafe.Pointer(&inputRequest)); err != nil {
-		return fmt.Errorf("request encoder DMABUF input slots: %w", err)
+	if err := e.requestInputs(cfg.InputSlots); err != nil {
+		return err
 	}
-	if inputRequest.Count < cfg.InputSlots {
-		return fmt.Errorf("encoder gave %d input slots, need %d", inputRequest.Count, cfg.InputSlots)
+	if err := e.requestOutputs(cfg.OutputBuffers); err != nil {
+		return err
 	}
-	e.inputSlots = cfg.InputSlots
-
-	outputRequest := requestBuffers{Count: cfg.OutputBuffers, Type: bufTypeCaptureMplane, Memory: memoryMmap}
-	if err := ioctl(e.fd, vidiocReqBufs, unsafe.Pointer(&outputRequest)); err != nil {
-		return fmt.Errorf("request encoder output buffers: %w", err)
-	}
-	if outputRequest.Count == 0 {
-		return errors.New("encoder gave no output buffers")
-	}
-
-	for index := uint32(0); index < outputRequest.Count; index++ {
-		var p plane
-		b := buffer{Index: index, Type: bufTypeCaptureMplane, Memory: memoryMmap, Length: 1, Planes: &p}
-		if err := ioctl(e.fd, vidiocQueryBuf, unsafe.Pointer(&b)); err != nil {
-			return fmt.Errorf("query encoder output buffer %d: %w", index, err)
-		}
-		data, err := syscall.Mmap(e.fd, int64(uint32(p.M)), int(p.Length), syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
-		if err != nil {
-			return fmt.Errorf("map encoder output buffer %d: %w", index, err)
-		}
-		e.outputs = append(e.outputs, data)
-		if err := ioctl(e.fd, vidiocQBuf, unsafe.Pointer(&b)); err != nil {
-			return fmt.Errorf("queue encoder output buffer %d: %w", index, err)
-		}
-	}
-
-	if err := e.streamOn(bufTypeOutputMplane); err != nil {
-		return fmt.Errorf("start encoder input: %w", err)
-	}
-	e.inputOn = true
-	if err := e.streamOn(bufTypeCaptureMplane); err != nil {
-		return fmt.Errorf("start encoder output: %w", err)
-	}
-	e.captureOn = true
-	return nil
+	return e.start()
 }
 
 func validateRawFormat(cfg Config, got pixFormatMplane) error {
@@ -189,63 +141,8 @@ func validateRawFormat(cfg Config, got pixFormatMplane) error {
 	return nil
 }
 
-func (e *Encoder) setControl(id uint32, value int32) error {
-	c := control{ID: id, Value: value}
-	if err := ioctl(e.fd, vidiocSCtrl, unsafe.Pointer(&c)); err != nil {
-		return fmt.Errorf("set encoder control %#x: %w", id, err)
-	}
-	return nil
-}
-
-func (e *Encoder) streamOn(bufType uint32) error {
-	return ioctl(e.fd, vidiocStreamOn, unsafe.Pointer(&bufType))
-}
-
-func (e *Encoder) streamOff(bufType uint32) error {
-	return ioctl(e.fd, vidiocStreamOff, unsafe.Pointer(&bufType))
-}
-
 func (e *Encoder) SizeImage() uint32 {
 	return e.sizeImage
-}
-
-func (e *Encoder) QueueInput(slot uint32, dmabufFd int, length uint32, bytesUsed uint32, timestamp syscall.Timeval) error {
-	if slot >= e.inputSlots {
-		return fmt.Errorf("input slot %d out of range (have %d)", slot, e.inputSlots)
-	}
-	if bytesUsed > length {
-		return fmt.Errorf("bytes used %d exceeds buffer length %d", bytesUsed, length)
-	}
-	p := plane{BytesUsed: bytesUsed, Length: length, M: uint64(uint32(int32(dmabufFd)))}
-	b := buffer{
-		Index:     slot,
-		Type:      bufTypeOutputMplane,
-		Memory:    memoryDmabuf,
-		Field:     fieldNone,
-		Timestamp: timestamp,
-		Length:    1,
-		Planes:    &p,
-	}
-	if err := ioctl(e.fd, vidiocQBuf, unsafe.Pointer(&b)); err != nil {
-		return fmt.Errorf("queue encoder input slot %d: %w", slot, err)
-	}
-	return nil
-}
-
-func (e *Encoder) DequeueInput() (uint32, bool, error) {
-	var p plane
-	b := buffer{Type: bufTypeOutputMplane, Memory: memoryDmabuf, Length: 1, Planes: &p}
-	err := ioctl(e.fd, vidiocDQBuf, unsafe.Pointer(&b))
-	if errors.Is(err, syscall.EAGAIN) {
-		return 0, false, nil
-	}
-	if err != nil {
-		return 0, false, fmt.Errorf("dequeue encoder input: %w", err)
-	}
-	if b.Flags&bufFlagError != 0 {
-		return b.Index, true, fmt.Errorf("encoder input slot %d: %w", b.Index, ErrBufferError)
-	}
-	return b.Index, true, nil
 }
 
 func (e *Encoder) DequeueOutput(w io.Writer) (int, bool, error) {
@@ -284,36 +181,6 @@ func (e *Encoder) DequeueOutput(w io.Writer) (int, bool, error) {
 		resultErr = errors.Join(resultErr, fmt.Errorf("requeue encoder output buffer %d: %w", b.Index, err))
 	}
 	return written, true, resultErr
-}
-
-func (e *Encoder) Close() error {
-	if e.fd == -1 {
-		return os.ErrClosed
-	}
-	var closeErr error
-	if e.inputOn {
-		if err := e.streamOff(bufTypeOutputMplane); err != nil {
-			closeErr = errors.Join(closeErr, fmt.Errorf("stop encoder input: %w", err))
-		}
-		e.inputOn = false
-	}
-	if e.captureOn {
-		if err := e.streamOff(bufTypeCaptureMplane); err != nil {
-			closeErr = errors.Join(closeErr, fmt.Errorf("stop encoder output: %w", err))
-		}
-		e.captureOn = false
-	}
-	for index, data := range e.outputs {
-		if err := syscall.Munmap(data); err != nil {
-			closeErr = errors.Join(closeErr, fmt.Errorf("unmap encoder output %d: %w", index, err))
-		}
-	}
-	e.outputs = nil
-	if err := syscall.Close(e.fd); err != nil {
-		closeErr = errors.Join(closeErr, fmt.Errorf("close encoder: %w", err))
-	}
-	e.fd = -1
-	return closeErr
 }
 
 func ContainsPicture(data []byte) bool {

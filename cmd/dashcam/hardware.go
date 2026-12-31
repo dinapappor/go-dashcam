@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -15,9 +16,13 @@ import (
 	"github.com/dinapappor/go-dashcam/video/v4l2m2m"
 )
 
-func recordHardware(ctx context.Context, device *v4l2.Device, hwEncoder *v4l2m2m.Encoder, encoder *video.Encoder, format v4l2.V4L2Format, rotation int, titleGray *image.Gray, titleAlpha *image.Alpha, bar *atomic.Pointer[barImage]) error {
-	held := make([]v4l2.Frame, len(device.Buffers()))
-	inFlight := make([]bool, len(device.Buffers()))
+func recordHardware(ctx context.Context, device *v4l2.Device, flipper *v4l2m2m.Flipper, hwEncoder *v4l2m2m.Encoder, encoder *video.Encoder, format v4l2.V4L2Format, titleGray *image.Gray, titleAlpha *image.Alpha, bar *atomic.Pointer[barImage]) error {
+	slots := len(device.Buffers())
+	if flipper != nil {
+		slots = flipper.Buffers()
+	}
+	held := make([]v4l2.Frame, slots)
+	inFlight := make([]bool, slots)
 	inFlightCount := 0
 
 	pump := func() error {
@@ -37,7 +42,11 @@ func recordHardware(ctx context.Context, device *v4l2.Device, hwEncoder *v4l2m2m
 			}
 			inFlight[slot] = false
 			inFlightCount--
-			err = device.Requeue(held[slot])
+			if flipper != nil {
+				err = flipper.Requeue(slot)
+			} else {
+				err = device.Requeue(held[slot])
+			}
 			if err != nil {
 				return err
 			}
@@ -100,35 +109,53 @@ func recordHardware(ctx context.Context, device *v4l2.Device, hwEncoder *v4l2m2m
 		if err != nil {
 			return fmt.Errorf("no export fd: %w", err)
 		}
+
+		data := frame.Data
+		slot := frame.Index()
+		length := uint32(len(device.Buffers()[slot]))
+
+		if flipper != nil {
+			flipped, flipErr := flipper.Flip(exportFd, length)
+			err = device.Requeue(frame)
+			if err != nil {
+				return fmt.Errorf("could not requeue the buffer: %w", err)
+			}
+			if errors.Is(flipErr, v4l2m2m.ErrBufferError) {
+				log.Printf("Skipping frame: %v", flipErr)
+				continue
+			}
+			if flipErr != nil {
+				return fmt.Errorf("could not flip frame: %w", flipErr)
+			}
+			slot = flipped
+			data = flipper.Data(slot)
+			exportFd = flipper.ExportFd(slot)
+			length = uint32(len(data))
+		}
+
 		err = v4l2.SyncBuffer(exportFd, v4l2.DmaBufSyncStart|rw)
 		if err != nil {
 			return fmt.Errorf("sync start: %w", err)
 		}
 
-		err = rotateYU12(frame.Data, format, rotation)
-		if err != nil {
-			return fmt.Errorf("could not rotate frame: %w", err)
-		}
-
 		// Dashcam title
-		blendRows(frame.Data, titleGray, titleAlpha, 0)
+		blendRows(data, titleGray, titleAlpha, 0)
 
 		// Load bottom bar from atomic pointer
 		b := bar.Load()
-		blendRows(frame.Data, b.gray, b.alpha, height-b.gray.Bounds().Dy())
+		blendRows(data, b.gray, b.alpha, height-b.gray.Bounds().Dy())
 
 		err = v4l2.SyncBuffer(exportFd, v4l2.DmaBufSyncEnd|rw)
 		if err != nil {
 			return fmt.Errorf("sync end: %w", err)
 		}
 
-		index := frame.Index()
-		err = hwEncoder.QueueInput(index, exportFd, uint32(len(device.Buffers()[index])), hwEncoder.SizeImage(), frame.Timestamp())
+		err = hwEncoder.QueueInput(slot, exportFd, length, hwEncoder.SizeImage(), frame.Timestamp())
 		if err != nil {
 			return fmt.Errorf("queue to encoder: %w", err)
 		}
-		held[index] = frame
-		inFlight[index] = true
+		held[slot] = frame
+		inFlight[slot] = true
 		inFlightCount++
 	}
 
@@ -151,4 +178,22 @@ func recordHardware(ctx context.Context, device *v4l2.Device, hwEncoder *v4l2m2m
 		return fmt.Errorf("hardware encoder still held %d frames at shutdown", inFlightCount)
 	}
 	return nil
+}
+
+func openFlipper(format v4l2.V4L2Format) (*v4l2m2m.Flipper, error) {
+	paths, err := filepath.Glob("/dev/video*")
+	if err != nil {
+		return nil, err
+	}
+	path, err := v4l2m2m.FindFlipDevice(paths)
+	if err != nil {
+		return nil, err
+	}
+	return v4l2m2m.OpenFlipper(v4l2m2m.FlipperConfig{
+		Device:        path,
+		Width:         format.PixFormat.Width,
+		Height:        format.PixFormat.Height,
+		Stride:        format.PixFormat.Bytesperline,
+		OutputBuffers: 4,
+	})
 }

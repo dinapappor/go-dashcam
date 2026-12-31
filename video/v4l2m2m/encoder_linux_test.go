@@ -51,6 +51,9 @@ func TestStructLayout(t *testing.T) {
 		{"buffer planes offset", unsafe.Offsetof(buffer{}.Planes), 64},
 		{"buffer length offset", unsafe.Offsetof(buffer{}.Length), 72},
 		{"control size", unsafe.Sizeof(control{}), 8},
+		{"query control size", unsafe.Sizeof(queryControl{}), 68},
+		{"export buffer size", unsafe.Sizeof(exportBuffer{}), 64},
+		{"export buffer fd offset", unsafe.Offsetof(exportBuffer{}.Fd), 16},
 		{"stream parm size", unsafe.Sizeof(outputStreamParm{}), 204},
 		{"time per frame offset", unsafe.Offsetof(outputStreamParm{}.Numerator), 12},
 	}
@@ -79,6 +82,8 @@ func TestIoctlRequests(t *testing.T) {
 		{"STREAMON", vidiocStreamOn, ioc(write, 'V', 18, 4)},
 		{"STREAMOFF", vidiocStreamOff, ioc(write, 'V', 19, 4)},
 		{"S_CTRL", vidiocSCtrl, ioc(read|write, 'V', 28, unsafe.Sizeof(control{}))},
+		{"EXPBUF", vidiocExpBuf, ioc(read|write, 'V', 16, unsafe.Sizeof(exportBuffer{}))},
+		{"QUERYCTRL", vidiocQueryCtrl, ioc(read|write, 'V', 36, unsafe.Sizeof(queryControl{}))},
 		{"S_PARM", vidiocSParm, ioc(read|write, 'V', 22, unsafe.Sizeof(outputStreamParm{}))},
 	}
 	for _, tt := range tests {
@@ -163,7 +168,7 @@ func newFileEncoder(t *testing.T) *Encoder {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &Encoder{fd: fd, inputSlots: 4}
+	e := &Encoder{device: device{fd: fd, inputSlots: 4}}
 	t.Cleanup(func() {
 		if e.fd != -1 {
 			e.Close()
